@@ -1,0 +1,380 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// 多租户 - 品牌方或经销商
+model Tenant {
+  id           String     @id @default(cuid())
+  name         String
+  type         TenantType // BRAND or DEALER
+  parentId     String?    // 经销商所属品牌方ID
+  parent       Tenant?    @relation("TenantHierarchy", fields: [parentId], references: [id])
+  children     Tenant[]   @relation("TenantHierarchy")
+  logo         String?
+  contactPhone String?
+  address      String?
+  settings     Json       @default("{}") // 租户级配置
+  users        User[]
+  customers    Customer[]
+  leads        Lead[]
+  contents     Content[]
+  workOrders   WorkOrder[]
+  aiEvents     AiEvent[]
+  vehicles     Vehicle[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
+
+  @@map("tenants")
+}
+
+enum TenantType {
+  BRAND
+  DEALER
+}
+
+// 用户
+model User {
+  id          String     @id @default(cuid())
+  tenantId    String
+  tenant      Tenant     @relation(fields: [tenantId], references: [id])
+  name        String
+  email       String?
+  phone       String?
+  avatar      String?
+  role        UserRole
+  status      UserStatus @default(ACTIVE)
+  lastLoginAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  deletedAt   DateTime?
+
+  leads        Lead[]         // 负责的线索
+  interactions Interaction[]
+  aiEvents     AiEvent[]
+
+  @@unique([tenantId, email])
+  @@map("users")
+}
+
+enum UserRole {
+  BRAND_ADMIN    // 品牌管理员
+  DEALER_MANAGER // 店长
+  SALES          // 销售顾问
+  SERVICE        // 售后技师
+  MARKETING      // 市场专员
+  OPERATOR       // 运营人员
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+// 客户 (潜客+车主)
+model Customer {
+  id        String         @id @default(cuid())
+  tenantId  String
+  tenant    Tenant         @relation(fields: [tenantId], references: [id])
+  name      String
+  phone     String
+  email     String?
+  gender    Gender?
+  age       Int?
+  source    CustomerSource
+  tags      String[] // 客户标签
+  notes     String?
+  leads     Lead[]
+  vehicles  Vehicle[]
+  interactions Interaction[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  deletedAt DateTime?
+
+  @@unique([tenantId, phone])
+  @@map("customers")
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum CustomerSource {
+  WECHAT      // 微信
+  DOUYIN      // 抖音
+  XIAOHONGSHU // 小红书
+  OFFLINE     // 到店
+  REFERRAL    // 转介绍
+  WEBSITE     // 官网
+  OTHER
+}
+
+// 线索
+model Lead {
+  id              String     @id @default(cuid())
+  tenantId        String
+  tenant          Tenant     @relation(fields: [tenantId], references: [id])
+  customerId      String
+  customer        Customer   @relation(fields: [customerId], references: [id])
+  assigneeId      String?
+  assignee        User?      @relation(fields: [assigneeId], references: [id])
+  modelId         String?    // 意向车型
+  status          LeadStatus
+  score           Int        @default(0) // AI评分 0-100
+  source          String?    // 线索来源
+  intentionLevel  Int?       // 意向等级 1-5
+  lastContactedAt DateTime?
+  nextFollowUpAt  DateTime?
+  interactions    Interaction[]
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
+
+  @@index([tenantId, status])
+  @@index([assigneeId])
+  @@map("leads")
+}
+
+enum LeadStatus {
+  NEW           // 新线索
+  CONTACTED     // 已联系
+  QUALIFIED     // 已确认意向
+  PROPOSAL      // 已报价
+  NEGOTIATION   // 谈判中
+  CLOSED_WON    // 成交
+  CLOSED_LOST   // 流失
+}
+
+// 车辆
+model Vehicle {
+  id           String     @id @default(cuid())
+  tenantId     String
+  tenant       Tenant     @relation(fields: [tenantId], references: [id])
+  customerId   String
+  customer     Customer   @relation(fields: [customerId], references: [id])
+  modelId      String     // 车型ID (关联知识库)
+  vin          String?    // 车架号
+  purchaseDate DateTime?
+  mileage      Int?       // 里程数(km)
+  color        String?
+  workOrders   WorkOrder[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("vehicles")
+}
+
+// 互动记录
+model Interaction {
+  id        String          @id @default(cuid())
+  tenantId  String
+  customerId String
+  customer  Customer        @relation(fields: [customerId], references: [id])
+  leadId    String?
+  lead      Lead?           @relation(fields: [leadId], references: [id])
+  userId    String?
+  user      User?           @relation(fields: [userId], references: [id])
+  type      InteractionType
+  channel   String?         // 渠道
+  content   String          // 互动内容
+  summary   String?         // AI摘要
+  sentiment String?         // 情感分析
+  createdAt DateTime        @default(now())
+
+  @@index([customerId, createdAt])
+  @@map("interactions")
+}
+
+enum InteractionType {
+  CALL        // 电话
+  MESSAGE     // 消息
+  VISIT       // 到店
+  TEST_RIDE   // 试驾
+  ONLINE      // 线上浏览
+  SOCIAL      // 社交互动
+}
+
+// 内容 (营销素材)
+model Content {
+  id           String        @id @default(cuid())
+  tenantId     String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  title        String
+  type         ContentType
+  body         String        // 内容正文
+  summary      String?       // AI摘要
+  style        String?       // 风格标签
+  modelId      String?       // 关联车型
+  tags         String[]
+  status       ContentStatus @default(DRAFT)
+  aiGenerated  Boolean       @default(false)
+  publishTasks PublishTask[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  deletedAt    DateTime?
+
+  @@index([tenantId, status])
+  @@map("contents")
+}
+
+enum ContentType {
+  COPYWRITING // 文案
+  IMAGE       // 图片
+  VIDEO       // 视频
+  ARTICLE     // 文章
+  POSTER      // 海报
+}
+
+enum ContentStatus {
+  DRAFT     // 草稿
+  REVIEWING // 审核中
+  APPROVED  // 已通过
+  PUBLISHED // 已发布
+  REJECTED  // 已拒绝
+}
+
+// 发布任务
+model PublishTask {
+  id          String        @id @default(cuid())
+  contentId   String
+  content     Content       @relation(fields: [contentId], references: [id])
+  channel     PublishChannel
+  status      PublishStatus @default(PENDING)
+  publishedAt DateTime?
+  metrics     Json          @default("{}") // 发布后数据指标
+  errorMsg    String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@map("publish_tasks")
+}
+
+enum PublishChannel {
+  WECHAT_MP   // 微信公众号
+  DOUYIN      // 抖音
+  XIAOHONGSHU // 小红书
+  WECHAT_WORK // 企业微信
+}
+
+enum PublishStatus {
+  PENDING    // 待发布
+  PUBLISHING // 发布中
+  PUBLISHED  // 已发布
+  FAILED     // 发布失败
+}
+
+// 工单 (售后)
+model WorkOrder {
+  id           String          @id @default(cuid())
+  tenantId     String
+  tenant       Tenant          @relation(fields: [tenantId], references: [id])
+  vehicleId    String
+  vehicle      Vehicle         @relation(fields: [vehicleId], references: [id])
+  type         WorkOrderType
+  status       WorkOrderStatus @default(CREATED)
+  description  String
+  assigneeId   String?
+  estimatedCost Decimal?
+  actualCost    Decimal?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@map("work_orders")
+}
+
+enum WorkOrderType {
+  MAINTENANCE  // 保养
+  REPAIR       // 维修
+  RECALL       // 召回
+  INSTALLATION // 安装
+}
+
+enum WorkOrderStatus {
+  CREATED     // 已创建
+  ASSIGNED    // 已分配
+  IN_PROGRESS // 进行中
+  COMPLETED   // 已完成
+  CANCELLED   // 已取消
+}
+
+// AI事件 (预警/建议/执行记录)
+model AiEvent {
+  id           String        @id @default(cuid())
+  tenantId     String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  userId       String?
+  user         User?         @relation(fields: [userId], references: [id])
+  type         AiEventType
+  priority     Priority      @default(MEDIUM)
+  title        String
+  body         String        // 事件详情/建议内容
+  actionType   String?       // 建议的操作类型
+  actionPayload Json?        // 操作参数
+  status       AiEventStatus @default(PENDING)
+  relatedType  String?       // 关联实体类型 (Lead, Content, etc.)
+  relatedId    String?       // 关联实体ID
+  readAt       DateTime?
+  actedAt      DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([tenantId, status, priority])
+  @@index([userId, status])
+  @@map("ai_events")
+}
+
+enum AiEventType {
+  ALERT        // 预警
+  SUGGESTION   // 建议
+  EXECUTION    // 执行记录
+  NOTIFICATION // 通知
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum AiEventStatus {
+  PENDING   // 待处理
+  READ      // 已读
+  ACCEPTED  // 已接受
+  DISMISSED // 已忽略
+  EXECUTED  // 已执行
+  FAILED    // 执行失败
+}
+
+// 车型知识库
+model MotorcycleModel {
+  id           String       @id @default(cuid())
+  brandName    String       // 品牌名
+  modelName    String       // 车型名
+  category     String       // 类型 (街车/跑车/巡航/ADV/踏板)
+  displacement Int          // 排量(cc)
+  price        Decimal?     // 指导价
+  features     String[]     // 卖点列表
+  specs        Json         @default("{}") // 详细参数
+  imageUrl     String?
+  status       ModelStatus  @default(ACTIVE)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@unique([brandName, modelName])
+  @@map("motorcycle_models")
+}
+
+enum ModelStatus {
+  ACTIVE
+  DISCONTINUED
+  UPCOMING
+}
