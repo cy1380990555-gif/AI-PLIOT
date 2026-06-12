@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Zap,
   Cpu,
@@ -10,6 +10,7 @@ import {
   Sparkles,
   ChevronRight,
   ChevronLeft,
+  Wand2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -91,6 +92,152 @@ interface ContentGeneratorProps {
   onPublish?: (content: GeneratedContent, version: ContentVersion) => void;
 }
 
+// 打字机效果 Hook
+function useTypewriter(text: string, speed = 30, enabled = true) {
+  const [displayed, setDisplayed] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+  const indexRef = useRef(0);
+
+  useEffect(() => {
+    if (!enabled || !text) {
+      setDisplayed(text);
+      setIsTyping(false);
+      return;
+    }
+
+    setDisplayed('');
+    setIsTyping(true);
+    indexRef.current = 0;
+
+    const timer = setInterval(() => {
+      indexRef.current += 1;
+      if (indexRef.current >= text.length) {
+        setDisplayed(text);
+        setIsTyping(false);
+        clearInterval(timer);
+      } else {
+        setDisplayed(text.slice(0, indexRef.current));
+      }
+    }, speed);
+
+    return () => clearInterval(timer);
+  }, [text, speed, enabled]);
+
+  return { displayed, isTyping };
+}
+
+// 生成进度动画组件
+function GeneratingAnimation({ stage }: { stage: number }) {
+  const stageLabels = ['分析车型特征...', '构思创意方向...', '生成营销文案...', '优化内容细节...'];
+  const stageIcons = [Wand2, Sparkles, Zap, Cpu];
+
+  return (
+    <div className="flex flex-col items-center gap-6 py-8">
+      {/* 中心动画 */}
+      <div className="relative flex size-24 items-center justify-center">
+        {/* 外圈脉冲 */}
+        <div className="absolute inset-0 rounded-full animate-pulse-glow" />
+        <div className="absolute inset-2 rounded-full bg-primary/10 animate-ping opacity-20" />
+
+        {/* 中心图标 */}
+        <div className="relative z-10 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg">
+          {stage < 4 ? (
+            <Loader2 className="size-6 animate-spin" />
+          ) : (
+            <Sparkles className="size-6 animate-sparkle" />
+          )}
+        </div>
+
+        {/* 环绕粒子 */}
+        {[0, 1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="absolute size-2 rounded-full bg-primary/60"
+            style={{
+              animation: `sparkle-float ${1.2 + i * 0.3}s ease-in-out infinite`,
+              animationDelay: `${i * 0.2}s`,
+              top: `${12 + Math.sin((i * Math.PI) / 2) * 20}%`,
+              left: `${12 + Math.cos((i * Math.PI) / 2) * 20}%`,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* 进度条 */}
+      <div className="w-64">
+        <div className="progress-indeterminate h-1.5" />
+      </div>
+
+      {/* 阶段文字 */}
+      <div className="flex flex-col items-center gap-2">
+        <div className="flex items-center gap-2">
+          {stageIcons[stage] && (() => {
+            const Icon = stageIcons[stage];
+            return <Icon className="size-4 text-primary" />;
+          })()}
+          <span className="text-sm font-medium text-foreground">
+            {stageLabels[stage] || stageLabels[3]}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          AI 正在为您精心创作内容
+        </p>
+      </div>
+
+      {/* 骨架屏预览 */}
+      <div className="w-full max-w-sm space-y-3">
+        <div className="shimmer-line h-4 w-3/4" />
+        <div className="shimmer-line h-3 w-full" />
+        <div className="shimmer-line h-3 w-5/6" />
+        <div className="shimmer-line h-3 w-4/6" />
+        <div className="flex gap-2 pt-1">
+          <div className="shimmer-line h-5 w-12 rounded-full" />
+          <div className="shimmer-line h-5 w-14 rounded-full" />
+          <div className="shimmer-line h-5 w-10 rounded-full" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 版本内容卡片（带打字机效果）
+function VersionContent({ version, animate }: { version: ContentVersion; animate: boolean }) {
+  const { displayed: titleDisplayed, isTyping: titleTyping } = useTypewriter(
+    version.title,
+    40,
+    animate
+  );
+  const { displayed: bodyDisplayed, isTyping: bodyTyping } = useTypewriter(
+    version.body,
+    15,
+    animate
+  );
+
+  const isTyping = titleTyping || bodyTyping;
+
+  return (
+    <Card className={cn('transition-all', animate && 'animate-fade-in-up')}>
+      <CardContent className="space-y-3 pt-4">
+        <div className={cn('text-base font-medium', titleTyping && 'typing-cursor')}>
+          {titleDisplayed}
+        </div>
+        <div className={cn('whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground', bodyTyping && 'typing-cursor')}>
+          {bodyDisplayed}
+        </div>
+        {!isTyping && (
+          <div className="flex flex-wrap gap-1.5 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
+            {version.tags.map((tag) => (
+              <Badge key={tag} variant="secondary" className="text-[10px]">
+                #{tag}
+              </Badge>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProps) {
   const { generateContent: storeGenerateContent } = useCopilotStore();
 
@@ -104,6 +251,8 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedContent, setGeneratedContent] = useState<GeneratedContent | null>(null);
   const [activeVersion, setActiveVersion] = useState<'A' | 'B' | 'C'>('A');
+  const [generateStage, setGenerateStage] = useState(0);
+  const [animateResult, setAnimateResult] = useState(true);
 
   // 加载摩托车车型列表
   useEffect(() => {
@@ -200,6 +349,16 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
     if (!selectedModelId || !selectedStyle || selectedChannels.length === 0) return;
 
     setIsGenerating(true);
+    setStep(4.5 as number); // 中间态：显示生成动画
+
+    // 模拟生成阶段推进
+    const stageTimers: ReturnType<typeof setTimeout>[] = [];
+    for (let i = 0; i < 4; i++) {
+      stageTimers.push(
+        setTimeout(() => setGenerateStage(i), i * 800)
+      );
+    }
+
     try {
       // 使用第一个选择的渠道生成内容
       const primaryChannel = selectedChannels[0];
@@ -211,6 +370,7 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
       });
       setGeneratedContent(result);
       setActiveVersion('A');
+      setAnimateResult(true);
       setStep(5);
       onComplete?.(result);
     } catch {
@@ -248,10 +408,12 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
       };
       setGeneratedContent(fallbackContent);
       setActiveVersion('A');
+      setAnimateResult(true);
       setStep(5);
       onComplete?.(fallbackContent);
     } finally {
       setIsGenerating(false);
+      stageTimers.forEach(clearTimeout);
     }
   };
 
@@ -278,17 +440,17 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
           <div key={s.num} className="flex items-center gap-2">
             <div
               className={cn(
-                'flex size-7 items-center justify-center rounded-full text-xs font-medium transition-colors',
+                'flex size-7 items-center justify-center rounded-full text-xs font-medium transition-all duration-300',
                 step >= s.num
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted text-muted-foreground'
+                  ? 'bg-primary text-primary-foreground scale-100'
+                  : 'bg-muted text-muted-foreground scale-90'
               )}
             >
               {step > s.num ? '✓' : s.num}
             </div>
             <span
               className={cn(
-                'text-xs',
+                'text-xs transition-colors duration-300',
                 step >= s.num ? 'text-foreground' : 'text-muted-foreground'
               )}
             >
@@ -297,7 +459,7 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
             {i < 3 && (
               <div
                 className={cn(
-                  'h-px w-6',
+                  'h-px w-6 transition-colors duration-500',
                   step > s.num ? 'bg-primary' : 'bg-muted'
                 )}
               />
@@ -308,7 +470,7 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
 
       {/* Step 1: 选择车型 */}
       {step === 1 && (
-        <div className="space-y-3">
+        <div className="space-y-3 animate-fade-in-up">
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -319,15 +481,16 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {filteredModels.map((model) => (
+            {filteredModels.map((model, idx) => (
               <button
                 key={model.id}
                 className={cn(
-                  'rounded-lg border p-3 text-left transition-all hover:shadow-sm',
+                  'rounded-lg border p-3 text-left transition-all duration-200 hover:shadow-sm',
                   selectedModelId === model.id
-                    ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                    ? 'border-primary bg-primary/5 ring-2 ring-primary/20 scale-[1.02]'
                     : 'border-border hover:border-primary/50'
                 )}
+                style={{ animationDelay: `${idx * 60}ms` }}
                 onClick={() => setSelectedModelId(model.id)}
               >
                 <div className="flex items-center justify-between">
@@ -364,24 +527,26 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
 
       {/* Step 2: 选择风格 */}
       {step === 2 && (
-        <div className="grid grid-cols-3 gap-3">
-          {styleOptions.map((opt) => {
+        <div className="grid grid-cols-3 gap-3 animate-fade-in-up">
+          {styleOptions.map((opt, idx) => {
             const Icon = opt.icon;
             return (
               <button
                 key={opt.value}
                 className={cn(
-                  'rounded-xl border p-4 text-center transition-all hover:shadow-sm',
+                  'rounded-xl border p-4 text-center transition-all duration-200 hover:shadow-sm',
                   selectedStyle === opt.value
-                    ? 'border-primary ring-2 ring-primary/20'
+                    ? 'border-primary ring-2 ring-primary/20 scale-[1.03]'
                     : 'border-border hover:border-primary/50'
                 )}
+                style={{ animationDelay: `${idx * 80}ms` }}
                 onClick={() => setSelectedStyle(opt.value)}
               >
                 <div
                   className={cn(
-                    'mx-auto mb-2 flex size-10 items-center justify-center rounded-lg',
-                    opt.color
+                    'mx-auto mb-2 flex size-10 items-center justify-center rounded-lg transition-transform duration-200',
+                    opt.color,
+                    selectedStyle === opt.value && 'scale-110'
                   )}
                 >
                   <Icon className="size-5" />
@@ -398,20 +563,21 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
 
       {/* Step 3: 选择渠道 */}
       {step === 3 && (
-        <div className="space-y-3">
+        <div className="space-y-3 animate-fade-in-up">
           <p className="text-sm text-muted-foreground">
             选择目标发布渠道（可多选，将为首选渠道生成内容）
           </p>
           <div className="grid grid-cols-2 gap-2">
-            {channelOptions.map((opt) => (
+            {channelOptions.map((opt, idx) => (
               <button
                 key={opt.value}
                 className={cn(
-                  'rounded-lg border p-3 text-center text-sm transition-all',
+                  'rounded-lg border p-3 text-center text-sm transition-all duration-200',
                   selectedChannels.includes(opt.value)
-                    ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                    ? 'border-primary bg-primary/5 ring-2 ring-primary/20 scale-[1.02]'
                     : 'border-border hover:border-primary/50'
                 )}
+                style={{ animationDelay: `${idx * 60}ms` }}
                 onClick={() => toggleChannel(opt.value)}
               >
                 <div className="font-medium">{opt.label}</div>
@@ -426,7 +592,7 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
 
       {/* Step 4: 关键词 */}
       {step === 4 && (
-        <div className="space-y-3">
+        <div className="space-y-3 animate-fade-in-up">
           <p className="text-sm text-muted-foreground">
             添加关键词，让内容更贴合需求（可选，用逗号或空格分隔）
           </p>
@@ -455,9 +621,14 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
         </div>
       )}
 
+      {/* 生成动画中间态 */}
+      {step === 4.5 && isGenerating && (
+        <GeneratingAnimation stage={generateStage} />
+      )}
+
       {/* Step 5: 生成结果 */}
       {step === 5 && generatedContent && (
-        <div className="space-y-4">
+        <div className="space-y-4 animate-fade-in-up">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-medium">
@@ -473,13 +644,14 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
               onClick={() => {
                 setStep(1);
                 setGeneratedContent(null);
+                setAnimateResult(false);
               }}
             >
               重新生成
             </Button>
           </div>
 
-          <Tabs value={activeVersion} onValueChange={(v) => setActiveVersion(v as 'A' | 'B' | 'C')}>
+          <Tabs value={activeVersion} onValueChange={(v) => { setActiveVersion(v as 'A' | 'B' | 'C'); setAnimateResult(false); }}>
             <TabsList>
               <TabsTrigger value="A">版本A</TabsTrigger>
               <TabsTrigger value="B">版本B</TabsTrigger>
@@ -491,35 +663,21 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
               if (!version) return null;
               return (
                 <TabsContent key={v} value={v}>
-                  <Card>
-                    <CardContent className="space-y-3 pt-4">
-                      <div className="text-base font-medium">{version.title}</div>
-                      <div className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                        {version.body}
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {version.tags.map((tag) => (
-                          <Badge key={tag} variant="secondary" className="text-[10px]">
-                            #{tag}
-                          </Badge>
-                        ))}
-                      </div>
-                      <div className="flex gap-2 pt-2">
-                        <Button variant="outline" size="sm">
-                          预览
-                        </Button>
-                        <Button variant="outline" size="sm">
-                          编辑
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => onPublish?.(generatedContent, version)}
-                        >
-                          发布
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
+                  <VersionContent version={version} animate={animateResult && activeVersion === v} />
+                  <div className="flex gap-2 pt-3">
+                    <Button variant="outline" size="sm">
+                      预览
+                    </Button>
+                    <Button variant="outline" size="sm">
+                      编辑
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => onPublish?.(generatedContent, version)}
+                    >
+                      发布
+                    </Button>
+                  </div>
                 </TabsContent>
               );
             })}
@@ -528,7 +686,7 @@ export function ContentGenerator({ onComplete, onPublish }: ContentGeneratorProp
       )}
 
       {/* 底部操作按钮 */}
-      {step < 5 && (
+      {step < 5 && step !== 4.5 && (
         <div className="flex items-center justify-between">
           <Button
             variant="outline"
