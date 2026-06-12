@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import type { CopilotMessage, AiAlert, QuickCommand } from '@/components/ai-copilot/types';
-import { trpc } from '@/lib/trpc';
 import { mockAlerts, mockAlertStats } from '@/lib/mock-data';
 
 const defaultCommands: QuickCommand[] = [
@@ -83,63 +82,105 @@ export interface AlertStats {
   };
 }
 
-// 后端 AiEvent 到前端 AiAlert 的映射
-function mapAiEventToAlert(event: {
-  id: string;
-  type: string;
-  priority: string;
-  title: string;
-  body: string;
-  status: string;
-  relatedType?: string | null;
-  relatedId?: string | null;
-  actionType?: string | null;
-  actionPayload?: unknown;
-  createdAt: string | Date;
-}): AiAlert {
-  const typeMap: Record<string, AiAlert['type']> = {
-    ALERT: 'urgent',
-    SUGGESTION: 'suggestion',
-    NOTIFICATION: 'info',
-    EXECUTION: 'info',
-  };
-
-  const priorityMap: Record<string, AiAlert['priority']> = {
-    URGENT: 'urgent',
-    HIGH: 'high',
-    MEDIUM: 'medium',
-    LOW: 'low',
-  };
-
-  const alertType = typeMap[event.type] ?? 'info';
-  const priority = priorityMap[event.priority] ?? 'medium';
-
-  // 根据预警类型生成操作
-  const actions: AiAlert['actions'] = [];
-  if (event.actionType) {
-    if (event.actionType.startsWith('rule:lead-overdue') || event.actionType.startsWith('rule:high-intent-lead')) {
-      actions.push({ id: 'follow', label: '立即跟进', type: 'primary', action: 'follow_lead' });
-      actions.push({ id: 'assign', label: '分配给他人', type: 'secondary', action: 'assign_lead' });
-    } else if (event.actionType.startsWith('rule:content')) {
-      actions.push({ id: 'generate', label: '生成内容', type: 'primary', action: 'generate_content' });
-      actions.push({ id: 'dismiss', label: '忽略', type: 'secondary', action: 'dismiss' });
-    } else if (event.actionType.startsWith('rule:customer')) {
-      actions.push({ id: 'retain', label: '挽回客户', type: 'primary', action: 'retain_customer' });
-      actions.push({ id: 'detail', label: '查看详情', type: 'secondary', action: 'view_detail' });
-    }
+// 本地 mock 意图解析
+function parseLocalIntent(message: string) {
+  if (/写文案|生成内容|推广|营销文案|种草|帮我写|文案|创作/.test(message)) {
+    return { intent: 'generate_content', label: '生成营销文案' };
   }
+  if (/跟进线索|跟进客户|联系/.test(message)) {
+    return { intent: 'follow_up_leads', label: '跟进线索' };
+  }
+  if (/数据|报告|统计|查看/.test(message)) {
+    return { intent: 'query_data', label: '查询数据' };
+  }
+  if (/车型|摩托|查车/.test(message)) {
+    return { intent: 'search_model', label: '查询车型' };
+  }
+  return { intent: 'unknown', label: '通用回复' };
+}
+
+// 本地 mock AI 回复
+function generateLocalReply(message: string): { reply: string; suggestions: string[] } {
+  const { intent } = parseLocalIntent(message);
+
+  switch (intent) {
+    case 'generate_content':
+      return {
+        reply: '好的，我来帮您生成营销文案！请选择车型、风格和目标渠道，我将为您生成3个版本的内容。您可以直接在营销页面的内容生成器中操作。',
+        suggestions: ['打开内容生成器', '选择运动激情风格', '发布到公众号'],
+      };
+    case 'follow_up_leads':
+      return {
+        reply: '正在为您筛选待跟进线索...目前有3条超时未跟进的线索，建议优先处理高意向客户。',
+        suggestions: ['查看线索列表', '生成分配方案', '发送跟进提醒'],
+      };
+    case 'query_data':
+      return {
+        reply: '正在为您查询本周数据概览：新增线索28条，转化率15.2%，内容发布12篇，总曝光量5.6万。',
+        suggestions: ['查看详细报告', '对比上周数据', '导出数据'],
+      };
+    case 'search_model':
+      return {
+        reply: '为您找到以下热门车型：春风450SR（仿赛/450cc）、贝纳利502C（巡航/500cc）、QJMOTOR赛600（仿赛/600cc）。需要查看哪款车型的详细信息？',
+        suggestions: ['查看450SR详情', '对比车型', '生成车型文案'],
+      };
+    default:
+      return {
+        reply: `我理解您说的是「${message}」。目前我支持以下功能：\n\n1. 生成营销文案 — 说"帮我写文案"\n2. 跟进线索 — 说"跟进超时线索"\n3. 查询数据 — 说"查看本周数据"\n4. 查询车型 — 说"查车型信息"`,
+        suggestions: ['写文案', '跟进线索', '查车型', '看数据'],
+      };
+  }
+}
+
+// 本地 mock 内容生成
+function generateLocalContent(input: GenerateContentInput): GeneratedContentResult {
+  const modelMap: Record<string, { name: string; displacement: number; brand: string; features: string[] }> = {
+    'model-1': { name: '450SR', displacement: 450, brand: '春风', features: ['270°曲轴引擎', 'Brembo制动', 'TFT仪表', '双通道ABS'] },
+    'model-2': { name: '250SR', displacement: 250, brand: '春风', features: ['单缸水冷', '滑动离合', 'TFT彩屏', '轻量化车身'] },
+    'model-3': { name: '502C', displacement: 500, brand: '贝纳利', features: ['双缸水冷', '贝尔塔造型', '大油箱', '低座高'] },
+    'model-4': { name: '赛600', displacement: 600, brand: 'QJMOTOR', features: ['四缸引擎', '钢管编织车架', 'Marzocchi减震', 'Brembo卡钳'] },
+    'model-5': { name: '300AC', displacement: 300, brand: '无极', features: ['单缸水冷', '复古造型', 'LED灯组', '轻巧灵活'] },
+    'model-6': { name: 'UHR150', displacement: 150, brand: '豪爵', features: ['水冷两气门', 'CBS联动刹车', '大储物空间', '低油耗'] },
+  };
+
+  const model = modelMap[input.modelId] || { name: '未知车型', displacement: 250, brand: '未知', features: ['品质可靠', '动力充沛', '操控灵活'] };
+  const f = model.features;
+  const channelNames: Record<string, string> = { WECHAT_MP: '微信公众号', DOUYIN: '抖音', XIAOHONGSHU: '小红书', WECHAT_WORK: '企业微信' };
+  const channelName = channelNames[input.channel] || input.channel;
+
+  const styleTitleMap: Record<string, [string, string, string]> = {
+    '运动激情': ['听见心跳，感受自由', '肾上腺素', '整条街都是你的赛道'],
+    '科技质感': ['科技重塑驾驭', '智慧之选', '比你更懂你的骑行'],
+    '生活态度': ['生活，本该如此自在', '日常小确幸', '通勤都变成享受了'],
+  };
+  const titles = styleTitleMap[input.style] || styleTitleMap['运动激情'];
 
   return {
-    id: event.id,
-    type: alertType,
-    priority,
-    title: event.title,
-    description: event.body,
-    timestamp: new Date(event.createdAt),
-    actions: actions.length > 0 ? actions : undefined,
-    relatedType: event.relatedType ?? undefined,
-    relatedId: event.relatedId ?? undefined,
-    isRead: event.status !== 'PENDING',
+    modelId: input.modelId,
+    modelName: `${model.brand} ${model.name}`,
+    style: input.style,
+    channel: input.channel,
+    versions: [
+      {
+        version: 'A',
+        title: `${model.name} — ${titles[0]}`,
+        body: `${model.displacement}cc的引擎在脚下苏醒，每一次拧动油门都是与风的对话。\n\n${model.name}，${f[0]}，${f[1]}，${f[2]}。\n\n这不是一台摩托车，这是一种态度——拒绝平庸，永远向前。\n\n${model.brand}，让每一次出发都值得期待。`,
+        tags: [model.brand, model.name, input.style, channelName],
+      },
+      {
+        version: 'B',
+        title: `${model.name} | ${model.displacement}cc的${titles[1]}`,
+        body: `你听，那是${model.displacement}cc引擎的低吼。\n\n${model.name}用${f[0]}告诉你什么叫真正的驾驶快感。${f[1]}让你在弯道中如鱼得水，${f[2]}则让每一次加速都心跳加速。\n\n生活不止眼前的苟且，还有${model.name}和远方。`,
+        tags: [model.brand, model.name, '摩托车推荐', channelName],
+      },
+      {
+        version: 'C',
+        title: `骑上${model.name}，${titles[2]}`,
+        body: `有人说，骑摩托车是为了自由。我说，骑${model.name}是为了证明自由是有速度的。\n\n${model.displacement}cc的澎湃动力，${f[0]}的精准操控，${f[1]}的极致安全，${f[2]}的视觉冲击——当你跨上它的那一刻，你就懂了。\n\n${model.brand}，为热爱而生。`,
+        tags: [model.brand, model.name, '骑行', channelName],
+      },
+    ],
+    generatedAt: new Date().toISOString(),
   };
 }
 
@@ -192,7 +233,6 @@ export const useCopilotStore = create<CopilotState>((set, get) => ({
   sendMessage: async (message: string) => {
     const { addMessage, setTyping } = get();
 
-    // 添加用户消息
     addMessage({
       id: `user-${Date.now()}`,
       role: 'user',
@@ -203,58 +243,25 @@ export const useCopilotStore = create<CopilotState>((set, get) => ({
     setTyping(true);
 
     try {
-      // 调用后端 AI chat API
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (await (trpc as any).ai.chat.mutate({
-        message,
-        conversationHistory: get().messages.map((m) => ({
-          role: m.role,
-          content: m.content,
-        })),
-      })) as {
-        reply: string;
-        suggestions: string[];
-        actions: Array<{ type: string; target: string; label: string; payload?: Record<string, unknown> }>;
-        intent: string;
-        confidence: number;
-      };
+      // 使用本地 mock 回复
+      const result = generateLocalReply(message);
 
-      // 构建AI响应消息
       const aiMessage: CopilotMessage = {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
         content: result.reply,
         timestamp: new Date(),
-      };
-
-      // 添加建议作为操作按钮
-      if (result.suggestions && result.suggestions.length > 0) {
-        aiMessage.actions = result.suggestions.map((suggestion: string, index: number) => ({
+        actions: result.suggestions.map((suggestion, index) => ({
           id: `suggestion-${index}`,
           label: suggestion,
           type: index === 0 ? 'primary' as const : 'secondary' as const,
           action: 'suggestion',
           payload: { text: suggestion },
-        }));
-      }
-
-      // 如果有导航操作，添加为操作按钮
-      if (result.actions && result.actions.length > 0) {
-        if (!aiMessage.actions) aiMessage.actions = [];
-        for (const action of result.actions) {
-          aiMessage.actions.push({
-            id: `action-${action.type}`,
-            label: action.label,
-            type: 'primary' as const,
-            action: action.type,
-            payload: { target: action.target },
-          });
-        }
-      }
+        })),
+      };
 
       addMessage(aiMessage);
     } catch {
-      // 降级到本地模拟响应
       addMessage({
         id: `assistant-${Date.now()}`,
         role: 'assistant',
@@ -271,19 +278,9 @@ export const useCopilotStore = create<CopilotState>((set, get) => ({
   },
 
   generateContent: async (input: GenerateContentInput) => {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (await (trpc as any).ai.generateContent.mutate({
-        modelId: input.modelId,
-        style: input.style,
-        channel: input.channel,
-        keywords: input.keywords,
-      })) as GeneratedContentResult;
-      return result;
-    } catch {
-      // 降级到本地模板
-      throw new Error('内容生成失败，请稍后重试');
-    }
+    // 模拟网络延迟
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    return generateLocalContent(input);
   },
 
   // Alerts
@@ -321,89 +318,34 @@ export const useCopilotStore = create<CopilotState>((set, get) => ({
     }),
 
   fetchAlerts: async () => {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (await (trpc as any).aiEvent.list.query({
-        page: 1,
-        pageSize: 50,
-      })) as {
-        items: Array<{
-          id: string;
-          type: string;
-          priority: string;
-          title: string;
-          body: string;
-          status: string;
-          relatedType?: string | null;
-          relatedId?: string | null;
-          actionType?: string | null;
-          actionPayload?: unknown;
-          createdAt: string | Date;
-        }>;
-        total: number;
-      };
-
-      const alerts = result.items.map(mapAiEventToAlert);
+    // 使用 mock 数据
+    const state = get();
+    if (state.alerts.length === 0) {
+      const alerts = mockAlerts;
       const unreadCount = alerts.filter((a) => !a.isRead).length;
-
-      set({ alerts, unreadCount });
-
-      // 同时获取统计
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const stats = (await (trpc as any).aiEvent.getAlertStats.query()) as AlertStats;
-        set({ alertStats: stats });
-      } catch {
-        // 统计获取失败不影响主流程
-      }
-    } catch {
-      // 降级到 mock 数据
-      const state = get();
-      if (state.alerts.length === 0) {
-        const alerts = mockAlerts;
-        const unreadCount = alerts.filter((a) => !a.isRead).length;
-        set({ alerts, unreadCount, alertStats: mockAlertStats });
-      }
+      set({ alerts, unreadCount, alertStats: mockAlertStats });
     }
   },
 
   refreshAlerts: async () => {
     set({ isRefreshing: true });
     try {
-      // 先触发后端评估
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (trpc as any).aiEvent.refresh.mutate();
-      } catch {
-        // 刷新评估失败不影响获取已有预警
-      }
-      // 重新获取预警列表
-      await get().fetchAlerts();
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      const alerts = mockAlerts;
+      const unreadCount = alerts.filter((a) => !a.isRead).length;
+      set({ alerts, unreadCount, alertStats: mockAlertStats });
     } finally {
       set({ isRefreshing: false });
     }
   },
 
-  snoozeAlert: async (id, minutes) => {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (trpc as any).aiEvent.snooze.mutate({ id, minutes });
-      // 标记为已读
-      get().markAlertRead(id);
-    } catch {
-      // 降级到本地标记
-      get().markAlertRead(id);
-    }
+  snoozeAlert: async (id, _minutes) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    get().markAlertRead(id);
   },
 
   batchMarkRead: async (ids) => {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (trpc as any).aiEvent.batchMarkRead.mutate({ ids });
-    } catch {
-      // 降级到本地标记
-    }
-    // 本地更新状态
+    await new Promise((resolve) => setTimeout(resolve, 300));
     set((state) => {
       const updatedAlerts = state.alerts.map((a) =>
         ids.includes(a.id) ? { ...a, isRead: true } : a
@@ -423,26 +365,21 @@ export const useCopilotStore = create<CopilotState>((set, get) => ({
   // Commands
   commands: defaultCommands,
   executeCommand: (commandId) => {
-    const { commands, addMessage, setTyping, sendMessage } = get();
+    const { commands, sendMessage } = get();
     const command = commands.find((c) => c.id === commandId);
     if (!command) return;
-
-    // 使用 sendMessage 发送到后端
     sendMessage(command.command);
   },
 }));
 
 // 自动初始化：获取预警并启动轮询
 if (typeof window !== 'undefined') {
-  // 初始化获取
   useCopilotStore.getState().fetchAlerts();
 
-  // 每60秒轮询
   pollIntervalId = setInterval(() => {
     useCopilotStore.getState().fetchAlerts();
   }, 60000);
 
-  // 清理（虽然单页应用通常不需要）
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('beforeunload', () => {
       if (pollIntervalId) {
