@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>AI-PLIOT 架构图 - 摩托车行业 AI Native 工作台</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f5f7fa;
+    padding: 20px;
+    color: #1f2937;
+  }
+  .container {
+    max-width: 1600px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 12px;
+    padding: 30px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+  .title {
+    text-align: center;
+    font-size: 22px;
+    font-weight: 700;
+    color: #1e40af;
+    margin-bottom: 24px;
+  }
+  .arch-grid {
+    display: grid;
+    grid-template-columns: 160px 1fr 1fr 200px;
+    grid-template-rows: auto auto auto auto auto;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .layer-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%);
+    color: #fff;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    padding: 8px 12px;
+    text-align: center;
+  }
+  .access-layer {
+    grid-column: 2 / 5;
+    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+    border: 2px solid #3b82f6;
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .access-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1e40af;
+    margin-bottom: 10px;
+  }
+  .access-items {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  .access-item {
+    background: #fff;
+    border: 1px solid #93c5fd;
+    border-radius: 8px;
+    padding: 10px 6px;
+    text-align: center;
+    font-size: 12px;
+  }
+  .access-item .icon { font-size: 22px; margin-bottom: 4px; }
+  .access-item .name { font-weight: 600; color: #1e3a8a; }
+  .access-item .sub { color: #6b7280; font-size: 10px; margin-top: 2px; }
+
+  .input-section {
+    background: #f0fdf4;
+    border: 2px solid #10b981;
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .input-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #047857;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .input-item {
+    background: #fff;
+    border: 1px solid #86efac;
+    border-radius: 6px;
+    padding: 8px 4px;
+    margin-bottom: 6px;
+    text-align: center;
+    font-size: 11px;
+  }
+  .input-item .icon { font-size: 18px; display: block; margin-bottom: 2px; }
+  .input-item .name { font-weight: 600; color: #065f46; }
+  .input-item .desc { color: #6b7280; font-size: 9px; margin-top: 1px; }
+
+  .core-section {
+    grid-column: 2 / 4;
+    grid-row: 2 / 6;
+    background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+    border: 2px solid #f59e0b;
+    border-radius: 12px;
+    padding: 14px;
+    position: relative;
+  }
+  .core-title {
+    text-align: center;
+    font-size: 15px;
+    font-weight: 700;
+    color: #92400e;
+    margin-bottom: 10px;
+  }
+  .core-module {
+    background: #fff;
+    border: 1px solid #fbbf24;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .core-module-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #b45309;
+    margin-bottom: 6px;
+  }
+  .core-module-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .core-item {
+    background: #fef3c7;
+    border: 1px solid #fcd34d;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+    color: #78350f;
+  }
+  .core-item .icon { margin-right: 3px; }
+
+  .ai-copilot-section {
+    background: linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%);
+    border: 2px solid #8b5cf6;
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .ai-copilot-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #5b21b6;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .ai-item {
+    background: #fff;
+    border: 1px solid #c4b5fd;
+    border-radius: 6px;
+    padding: 8px 6px;
+    margin-bottom: 6px;
+    text-align: center;
+    font-size: 11px;
+  }
+  .ai-item .icon { font-size: 18px; display: block; margin-bottom: 2px; }
+  .ai-item .name { font-weight: 600; color: #6d28d9; }
+  .ai-item .desc { color: #6b7280; font-size: 9px; margin-top: 1px; }
+
+  .external-section {
+    background: linear-gradient(135deg, #fce7f3 0%, #fbcfe8 100%);
+    border: 2px solid #ec4899;
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .external-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #9f1239;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .external-item {
+    background: #fff;
+    border: 1px solid #f9a8d4;
+    border-radius: 6px;
+    padding: 6px 4px;
+    margin-bottom: 6px;
+    text-align: center;
+    font-size: 11px;
+  }
+  .external-item .icon { font-size: 16px; display: block; margin-bottom: 2px; }
+  .external-item .name { font-weight: 600; color: #be185d; }
+  .external-item .desc { color: #6b7280; font-size: 9px; margin-top: 1px; }
+
+  .platform-section {
+    grid-column: 1 / 5;
+    background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+    border: 2px solid #64748b;
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .platform-title {
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 10px;
+  }
+  .platform-items {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 8px;
+  }
+  .platform-item {
+    background: #fff;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    padding: 8px 4px;
+    text-align: center;
+    font-size: 11px;
+  }
+  .platform-item .icon { font-size: 18px; display: block; margin-bottom: 2px; }
+  .platform-item .name { font-weight: 600; color: #334155; }
+
+  .features-section {
+    grid-column: 1 / 5;
+    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+    border: 2px solid #10b981;
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .features-title {
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: #047857;
+    margin-bottom: 10px;
+  }
+  .features-items {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+  }
+  .feature-item {
+    background: #fff;
+    border: 1px solid #6ee7b7;
+    border-radius: 8px;
+    padding: 10px 6px;
+    text-align: center;
+    font-size: 12px;
+  }
+  .feature-item .icon { font-size: 18px; margin-bottom: 4px; }
+  .feature-item .name { font-weight: 600; color: #065f46; }
+
+  .legend {
+    margin-top: 20px;
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    padding: 12px;
+    background: #f9fafb;
+    border-radius: 8px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #4b5563;
+  }
+  .legend-line {
+    width: 30px;
+    height: 2px;
+  }
+  .legend-line.blue { background: #3b82f6; }
+  .legend-line.green { background: #10b981; }
+  .legend-line.purple { background: #8b5cf6; }
+  .legend-line.orange { background: #f59e0b; }
+  .legend-line.gray { background: #6b7280; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="title">开放、可扩展的企业级 AI Agent 框架 · 摩托车行业 AI Native 营销服工作台</div>
+
+  <div class="arch-grid">
+    <!-- 接入层 (Clients) -->
+    <div class="layer-label">接入层<br>(Clients)</div>
+    <div class="access-layer">
+      <div class="access-title">📱 统一接入层 (Unified Access)</div>
+      <div class="access-items">
+        <div class="access-item">
+          <div class="icon">🌐</div>
+          <div class="name">Web 浏览器</div>
+          <div class="sub">响应式 PC Web</div>
+        </div>
+        <div class="access-item">
+          <div class="icon">📱</div>
+          <div class="name">Mobile H5</div>
+          <div class="sub">移动端适配</div>
+        </div>
+        <div class="access-item">
+          <div class="icon">💻</div>
+          <div class="name">Desktop App</div>
+          <div class="sub">桌面客户端</div>
+        </div>
+        <div class="access-item">
+          <div class="icon">🔌</div>
+          <div class="name">API / SDK</div>
+          <div class="sub">集成接入</div>
+        </div>
+        <div class="access-item">
+          <div class="icon">💬</div>
+          <div class="name">Chat Platform</div>
+          <div class="sub">企微/钉钉/飞书</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 输入层 -->
+    <div class="layer-label">输入层<br>(Input)</div>
+    <div class="input-section">
+      <div class="input-title">📥 用户请求 (Request)</div>
+      <div class="input-item">
+        <span class="icon">👤</span>
+        <div class="name">用户请求</div>
+        <div class="desc">文本/语音/图片</div>
+      </div>
+      <div class="input-item">
+        <span class="icon">📄</span>
+        <div class="name">文件上传</div>
+        <div class="desc">PDF/Word/Excel</div>
+      </div>
+      <div class="input-item">
+        <span class="icon">⚡</span>
+        <div class="name">事件触发</div>
+        <div class="desc">Webhook/定时</div>
+      </div>
+      <div class="input-item">
+        <span class="icon">🔗</span>
+        <div class="name">外部系统</div>
+        <div class="desc">API/消息</div>
+      </div>
+    </div>
+
+    <!-- 核心层 (Core) -->
+    <div class="core-section">
+      <div class="core-title">⚙️ AI-PLIOT 核心层 (Core Engine)</div>
+
+      <div class="core-module">
+        <div class="core-module-title">1️⃣ 智能编排器 (Agent Orchestrator)</div>
+        <div class="core-module-items">
+          <span class="core-item"><span class="icon">🧠</span>任务理解</span>
+          <span class="core-item"><span class="icon">🎯</span>目标规划</span>
+          <span class="core-item"><span class="icon">🧩</span>任务分解</span>
+          <span class="core-item"><span class="icon">🔀</span>策略选择</span>
+          <span class="core-item"><span class="icon">🔄</span>反思优化</span>
+          <span class="core-item"><span class="icon">⏱️</span>进度控制</span>
+        </div>
+      </div>
+
+      <div class="core-module">
+        <div class="core-module-title">2️⃣ 能力层 (Capabilities)</div>
+        <div class="core-module-items">
+          <span class="core-item"><span class="icon">💬</span>对话管理</span>
+          <span class="core-item"><span class="icon">🧠</span>记忆管理</span>
+          <span class="core-item"><span class="icon">🛠️</span>工具使用</span>
+          <span class="core-item"><span class="icon">🔍</span>知识检索 RAG</span>
+          <span class="core-item"><span class="icon">▶️</span>代码执行</span>
+          <span class="core-item"><span class="icon">🎨</span>多模态理解</span>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+        <div class="core-module" style="margin-bottom: 0;">
+          <div class="core-module-title">3️⃣ 记忆层 (Memory)</div>
+          <div class="core-module-items">
+            <span class="core-item">⏱️ 短期记忆</span>
+            <span class="core-item">💾 长期记忆</span>
+            <span class="core-item">📊 向量记忆</span>
+          </div>
+        </div>
+        <div class="core-module" style="margin-bottom: 0;">
+          <div class="core-module-title">4️⃣ 知识层 (Knowledge)</div>
+          <div class="core-module-items">
+            <span class="core-item">📚 知识库</span>
+            <span class="core-item">🔢 向量索引</span>
+            <span class="core-item">📁 文档存储</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="core-module" style="margin-bottom: 0;">
+        <div class="core-module-title">5️⃣ 模型层 (Model Layer) - 大语言模型 (LLM)</div>
+        <div class="core-module-items">
+          <span class="core-item">🧠 模型路由</span>
+          <span class="core-item">🤖 GPT-4 / GPT-4o</span>
+          <span class="core-item">💎 Claude 3</span>
+          <span class="core-item">🌐 通义千问</span>
+          <span class="core-item">⚡ MiniCPM</span>
+          <span class="core-item">🇨🇳 文心一言</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Copilot -->
+    <div class="layer-label">AI Copilot<br>交互层</div>
+    <div class="ai-copilot-section" style="grid-row: 2 / 6;">
+      <div class="ai-copilot-title">🤖 AI Copilot 交互</div>
+      <div class="ai-item">
+        <span class="icon">💬</span>
+        <div class="name">对话式</div>
+        <div class="desc">自然语言交互</div>
+      </div>
+      <div class="ai-item">
+        <span class="icon">🔔</span>
+        <div class="name">主动推送</div>
+        <div class="desc">智能预警</div>
+      </div>
+      <div class="ai-item">
+        <span class="icon">⚡</span>
+        <div class="name">意图执行</div>
+        <div class="desc">自动完成任务</div>
+      </div>
+      <div class="ai-item">
+        <span class="icon">✋</span>
+        <div class="name">人工决策</div>
+        <div class="desc">关键操作确认</div>
+      </div>
+      <div class="ai-item">
+        <span class="icon">⌨️</span>
+        <div class="name">快捷指令</div>
+        <div class="desc">/写文案 跟进线索</div>
+      </div>
+    </div>
+
+    <!-- 外部服务层 -->
+    <div class="layer-label">外部服务层<br>(External)</div>
+    <div class="external-section" style="grid-row: 2 / 6;">
+      <div class="external-title">🔌 外部服务集成</div>
+      <div class="external-item">
+        <span class="icon">🏢</span>
+        <div class="name">企业系统</div>
+        <div class="desc">ERP/CRM/OA</div>
+      </div>
+      <div class="external-item">
+        <span class="icon">🗄️</span>
+        <div class="name">数据库</div>
+        <div class="desc">MySQL/PG/Redis</div>
+      </div>
+      <div class="external-item">
+        <span class="icon">☁️</span>
+        <div class="name">云服务</div>
+        <div class="desc">AWS/Azure/阿里云</div>
+      </div>
+      <div class="external-item">
+        <span class="icon">📲</span>
+        <div class="name">社交平台</div>
+        <div class="desc">微信/抖音/小红书</div>
+      </div>
+      <div class="external-item">
+        <span class="icon">📨</span>
+        <div class="name">消息队列</div>
+        <div class="desc">Kafka/RabbitMQ</div>
+      </div>
+      <div class="external-item">
+        <span class="icon">📦</span>
+        <div class="name">对象存储</div>
+        <div class="desc">OSS/S3/MinIO</div>
+      </div>
+    </div>
+
+    <!-- 基础设施层 -->
+    <div class="layer-label">基础设施层<br>(Platform)</div>
+    <div class="platform-section">
+      <div class="platform-title">🛡️ 基础设施 (Platform & Infrastructure)</div>
+      <div class="platform-items">
+        <div class="platform-item">
+          <div class="icon">🔐</div>
+          <div class="name">身份认证</div>
+          <div style="font-size: 9px; color: #6b7280;">SSO/OAuth2</div>
+        </div>
+        <div class="platform-item">
+          <div class="icon">👥</div>
+          <div class="name">权限管理</div>
+          <div style="font-size: 9px; color: #6b7280;">RBAC 多租户</div>
+        </div>
+        <div class="platform-item">
+          <div class="icon">⚙️</div>
+          <div class="name">配置管理</div>
+          <div style="font-size: 9px; color: #6b7280;">Configuration</div>
+        </div>
+        <div class="platform-item">
+          <div class="icon">📊</div>
+          <div class="name">监控告警</div>
+          <div style="font-size: 9px; color: #6b7280;">Observability</div>
+        </div>
+        <div class="platform-item">
+          <div class="icon">📝</div>
+          <div class="name">日志管理</div>
+          <div style="font-size: 9px; color: #6b7280;">Logging</div>
+        </div>
+        <div class="platform-item">
+          <div class="icon">📈</div>
+          <div class="name">评估追踪</div>
+          <div style="font-size: 9px; color: #6b7280;">Evaluation</div>
+        </div>
+        <div class="platform-item">
+          <div class="icon">🔔</div>
+          <div class="name">告警通知</div>
+          <div style="font-size: 9px; color: #6b7280;">Alerts</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 特点层 -->
+    <div class="features-section">
+      <div class="features-title">🌟 AI-PLIOT 特点 (Features)</div>
+      <div class="features-items">
+        <div class="feature-item">
+          <div class="icon">🧩</div>
+          <div class="name">模块化设计，灵活可扩展</div>
+        </div>
+        <div class="feature-item">
+          <div class="icon">🔀</div>
+          <div class="name">支持多模型接入与路由</div>
+        </div>
+        <div class="feature-item">
+          <div class="icon">🛠️</div>
+          <div class="name">丰富的工具与生态</div>
+        </div>
+        <div class="feature-item">
+          <div class="icon">🔒</div>
+          <div class="name">企业级安全与治理</div>
+        </div>
+        <div class="feature-item">
+          <div class="icon">📊</div>
+          <div class="name">高可观测性与可运维性</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-line blue"></div>请求/数据流向</div>
+    <div class="legend-item"><div class="legend-line green"></div>外部集成</div>
+    <div class="legend-item"><div class="legend-line purple"></div>AI 工具调用</div>
+    <div class="legend-item"><div class="legend-line orange"></div>核心调用</div>
+    <div class="legend-item"><div class="legend-line gray"></div>内部交互</div>
+  </div>
+</div>
+</body>
+</html>
